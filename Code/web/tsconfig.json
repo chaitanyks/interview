@@ -1,0 +1,1 @@
+{ "compilerOptions": { "strict": true, "noUncheckedIndexedAccess": false, "target": "es2023", "module": "esnext", "moduleResolution": "bundler", "jsx": "react-jsx", "lib": ["es2025", "dom", "dom.iterable"], "noEmit": true, "skipLibCheck": true, "types": ["node"], "allowImportingTsExtensions": true }, "include": ["src"] }

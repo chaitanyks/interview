@@ -1,0 +1,13 @@
+# Personal files. The repository is public, so they must stay on this computer.
+/private/
+
+# Build results
+node_modules/
+__pycache__/
+out/
+target/
+bin/
+obj/
+*.class
+*.exe
+*.obj

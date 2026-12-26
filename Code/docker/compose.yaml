@@ -1,0 +1,31 @@
+services:
+  web:
+    build: .
+    ports: ["127.0.0.1:8080:8080"]                # only this computer can reach it
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/shop      # "db" is the name of the service below
+      DB_USER: postgres
+      DB_PASSWORD_FILE: /run/secrets/db_password  # your program reads the password from this file
+      REDIS_HOST: cache
+    secrets: [db_password]
+    depends_on:
+      db:
+        condition: service_healthy                # until it answers, not only until it runs
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: shop
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes: ["data:/var/lib/postgresql"]         # up to version 17: /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d shop"]
+      interval: 5s
+      retries: 10
+  cache:
+    image: redis:8
+volumes:
+  data:
+secrets:
+  db_password:
+    file: ./db_password.txt

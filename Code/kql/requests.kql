@@ -1,0 +1,48 @@
+// Which operations fail most, in the last hour?
+requests
+| where timestamp > ago(1h) and success == false
+| summarize failures = sum(itemCount), users = dcount(user_Id) by name, resultCode
+| top 10 by failures desc
+
+// The slowest 1% for each five minutes, as a picture
+requests
+| where timestamp > ago(1d) and name == "POST /orders"
+| summarize p50 = percentile(duration, 50), p99 = percentile(duration, 99) by bin(timestamp, 5m)
+| render timechart
+
+// The share of errors for each server. One bad one stands out
+requests
+| where timestamp > ago(1h)
+| summarize total = sum(itemCount), bad = sumif(itemCount, success == false) by cloud_RoleInstance
+| extend percent = round(100.0 * bad / total, 2)
+| order by percent desc
+
+// Everything that happened in one request, in order
+union requests, dependencies, exceptions, traces
+| where timestamp > ago(1d) and operation_Id == "4bf92f3577b34da6a3ce929d0e0e4736"
+| project timestamp, itemType, name, message = coalesce(message, outerMessage), duration
+| order by timestamp asc
+
+// Failed orders, together with the first exception behind each one
+requests
+| where timestamp > ago(1h) and success == false and name startswith "POST"
+| join kind=leftouter (exceptions
+    | where timestamp > ago(1h)
+    | summarize arg_min(timestamp, type, outerMessage) by operation_Id) on operation_Id
+| summarize failures = sum(itemCount) by type, outerMessage
+| order by failures desc
+
+// Yesterday and today on top of each other
+requests
+| where timestamp > ago(2d)
+| extend day = iff(timestamp > ago(1d), "today", "yesterday")
+| extend clock = iff(day == "today", timestamp, timestamp + 1d)
+| summarize requests = sum(itemCount) by bin(clock, 10m), day
+| render timechart
+
+// Which errors are new since the release?
+let released = datetime(2026-12-25 05:05:00);      // always UTC. That's 10:35 in India
+exceptions
+| where timestamp > released
+| join kind=leftanti (exceptions | where timestamp between (released - 7d .. released)) on problemId
+| summarize errors = sum(itemCount), since = min(timestamp) by problemId, type

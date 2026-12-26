@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+spec:                                                   # no "replicas": the autoscaler decides
+  selector:
+    matchLabels: {app: shop}
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}     # an old pod goes when a new one is ready
+  template:
+    metadata:
+      labels: {app: shop}                               # the service finds the pods by this
+    spec:
+      terminationGracePeriodSeconds: 45
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: shop
+          image: ghcr.io/me/shop:1.4
+          ports: [{containerPort: 8080}]
+          envFrom: [{configMapRef: {name: shop-settings}}]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}        # reserved. The scheduler counts with this
+            limits: {memory: 512Mi}                     # more, and it's killed
+          startupProbe:                                 # up to 60 seconds to start
+            httpGet: {path: /health/live, port: 8080}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:                               # may it get traffic?
+            httpGet: {path: /health/ready, port: 8080}
+            periodSeconds: 5
+          livenessProbe:                                # does it need a restart?
+            httpGet: {path: /health/live, port: 8080}
+            periodSeconds: 10
+          lifecycle:
+            preStop: {sleep: {seconds: 5}}              # time for the others to forget this pod
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop
+spec:
+  selector: {app: shop}
+  ports: [{port: 80, targetPort: 8080}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: shop
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: shop}
+  minReplicas: 3
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: 60}}
